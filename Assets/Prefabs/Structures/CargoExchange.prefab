@@ -422,10 +422,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cab549db0af7b3d45b0e29be83d45a29, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  itemName: CargoExchange
+  entityName: CargoExchange
   icon: {fileID: 10901, guid: 0000000000000000f000000000000000, type: 0}
   type: 0
-  materialCosts: 050000000500000007000000
+  resourceCosts: 000000000000000000000000
 --- !u!114 &1856611516786936466
 MonoBehaviour:
   m_ObjectHideFlags: 0
