@@ -31,14 +31,13 @@ public class GameManager : MonoBehaviour
     private HashSet<Train> _trains = new();
 
     private bool _isFocused = false;
-    private GameObject _focusedStructure;
-    private GameObject _focusedTrain;
+    public GameObject FocusedStructure { get; private set; }
+    public GameObject FocusedTrain { get; private set; }
     [SerializeField] private GameObject portUIPrefab;
     [SerializeField] private GameObject wireUIPrefab;
     private List<GameObject> _highlightedPorts = new();
     private List<GameObject> _highlightedWires = new();
-    [SerializeField] private GameObject buildingUIPrefab;
-    private GameObject _buildingUI;
+    [SerializeField] private GameObject buildingUI;
     [SerializeField] private GameObject trainPrefab;
     [SerializeField] private GameObject ConnectableExtenderPrefab;
     private List<GameObject> _railExtenders = new();
@@ -444,7 +443,7 @@ public class GameManager : MonoBehaviour
 
         for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) _tiles.Remove(tile + x * relativeRight + y * relativeUp);
 
-        if (_isFocused && _focusedStructure == structure.gameObject) Unfocus();
+        if (_isFocused && FocusedStructure == structure.gameObject) Unfocus();
 
         structure.GetComponent<BuildableEntity>().Destroy();
         return true;
@@ -690,15 +689,16 @@ public class GameManager : MonoBehaviour
         return _isFocused;
     }
 
-    public void FocusStructure(GameObject structure, bool structureUI = true, bool portUI = true, List<Port> excludePorts = null, bool buildingUI = true)
+    public void FocusStructure(GameObject structure, bool enableStructureUI = true, bool enablePortUI = true, List<Port> excludePorts = null, bool enableBuildingUI = true)
     {
         if (_isFocused) Unfocus();
         _isFocused = true;
-        _focusedStructure = structure;
-        Vector3 focusPosition;
-        if (_focusedStructure.GetComponentInChildren<StructureUI>())
+        FocusedStructure = structure;
+        Transform focusTransform;
+        Vector3 focusOffset = Vector3.zero;
+        if (FocusedStructure.GetComponentInChildren<StructureUI>())
         {
-            focusPosition = _focusedStructure.GetComponentInChildren<StructureUI>().focusPoint.position;
+            focusTransform = FocusedStructure.GetComponentInChildren<StructureUI>().focusPoint;
         }
         else
         {
@@ -706,29 +706,29 @@ public class GameManager : MonoBehaviour
             Vector3 relativeUp = new Vector3(orientation.x, 0, orientation.y);
             Vector3 relativeRight = new Vector3(orientation.y, 0, -orientation.x);
             int size = structure.GetComponent<StructureEntity>().size;
-            focusPosition = structure.transform.position + size / 2f * (relativeRight + relativeUp);
+            focusTransform = structure.transform;
+            focusOffset = size / 2f * (relativeRight + relativeUp);
         }
 
-        if (structureUI)
+        if (enableStructureUI)
         {
-            _focusedStructure.GetComponent<StructureUI>().Focus();
+            FocusedStructure.GetComponent<StructureUI>().Focus();
         }
-        if (portUI)
+        if (enablePortUI)
         {
-            HighlightDisconnectedPorts(focusPosition, excludePorts: excludePorts);
-            HighlightWires(Vector3ToTile(focusPosition));
+            HighlightDisconnectedPorts(focusTransform.position + focusOffset, excludePorts: excludePorts);
+            HighlightWires(Vector3ToTile(focusTransform.position + focusOffset));
         }
-        if (buildingUI)
+        if (enableBuildingUI)
         {
-            if (_buildingUI != null) Destroy(_buildingUI);
             Vector3 cameraDirection = Camera.main.transform.forward;
-            Vector3 position = focusPosition - cameraDirection * 0.5f + new Vector3(-0.75f, 0, -0.75f);
-            Quaternion rotation = Quaternion.LookRotation(-cameraDirection, Vector3.up);
-            _buildingUI = Instantiate(buildingUIPrefab, position, rotation);
-            _buildingUI.GetComponent<BuildingUI>().structure = structure;
+            buildingUI.SetActive(true);
+            UIElementFollow uIElementFollow = buildingUI.GetComponent<UIElementFollow>();
+            uIElementFollow.target = focusTransform;
+            uIElementFollow.offset = focusOffset - cameraDirection * 0.5f + new Vector3(-1.5f, 0, -1.5f);
 
             // show rail extenders if the structure is connectable
-            Vector2Int tile = Vector3ToTile(focusPosition);
+            Vector2Int tile = Vector3ToTile(focusTransform.position + focusOffset);
             if (_rails.ContainsKey(tile))
             {
                 if (_rails[tile] is DynamicRail dynamicRail)
@@ -929,43 +929,51 @@ public class GameManager : MonoBehaviour
     {
         if (_isFocused) Unfocus();
         _isFocused = true;
-        _focusedTrain = train;
-        _focusedTrain.GetComponent<TrainUI>().Focus();
+        FocusedTrain = train;
+        FocusedTrain.GetComponent<TrainUI>().Focus();
     }
 
-    public void Unfocus(bool structureUI = true, bool portUI = true, List<Port> excludePorts = null, bool buildingUI = true, bool trainUI = true)
+    public void Unfocus(bool structureUI = true, bool disablePortUI = true, List<Port> excludePorts = null, bool disableBuildingUI = true, bool disableTrainUI = true)
     {
         if (!_isFocused) return;
         _isFocused = false;
 
-        if (structureUI && _focusedStructure != null)
+        if (structureUI && FocusedStructure != null)
         {
-            _focusedStructure.GetComponent<StructureUI>().Unfocus();
-            _focusedStructure = null;
+            FocusedStructure.GetComponent<StructureUI>().Unfocus();
+            FocusedStructure = null;
         }
-        if (portUI)
+        if (disablePortUI)
         {
             UnhighlightDisconnectedPorts(excludePorts);
             UnhighlightWires();
         }
-        if (buildingUI && _buildingUI != null)
+        if (disableBuildingUI && buildingUI.activeSelf)
         {
-            Destroy(_buildingUI);
-            _buildingUI = null;
-
+            buildingUI.SetActive(false);
             foreach (GameObject railExtender in _railExtenders) Destroy(railExtender);
             _railExtenders.Clear();
         }
-        if (trainUI && _focusedTrain != null)
+        if (disableTrainUI && FocusedTrain != null)
         {
-            _focusedTrain.GetComponent<TrainUI>().Unfocus();
-            _focusedTrain = null;
+            FocusedTrain.GetComponent<TrainUI>().Unfocus();
+            FocusedTrain = null;
         }
     }
 
     public void UnfocusAll()
     {
         Unfocus();
+    }
+
+    public void RemoveFocusedStructure()
+    {
+        RemoveStructure(FocusedStructure);
+    }
+
+    public void RotateFocusedStructure()
+    {
+        RotateStructureClockwise(FocusedStructure);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////
